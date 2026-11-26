@@ -1434,6 +1434,54 @@ logs nothing), FLU-92 (the stall above), FLU-93 (the node list does not show a
 worker's isolation flag), FLU-94 (a template capture can fill the volume the
 control plane's database is on).
 
+## Dependency security updates (2026-11-26; rebased onto waves 0 and 1 and tested again on 2026-11-29)
+
+Scanned with `govulncheck`, `cargo audit` and `npm audit` on 2026-11-26, and
+again on the rebased tree on 2026-11-29: all three report clean.
+
+| Component | Change | Fixes |
+|---|---|---|
+| Go toolchain (`go.mod`) | 1.26.6 → **1.26.11** | 15 stdlib advisories, 12 reachable from our code: net/http HTTP/1+2 server crashes/DoS (GO-2026-6859, -6617, -6603, -6611, -6612, -6609), request desync (-6605, -6613), crypto/x509 distrust of compromised intermediates (-6809), crypto/tls ECH (-6607), MIME header limit bypass (-6608), html/template (-6599, -6600) |
+| `golang.org/x/net` | v0.58.0 → v0.63.0 | HTTP/2 + html advisories (GO-2026-6603/6610/6611/6612/6617/6860/6866) |
+| `golang.org/x/crypto` | v0.55.0 → v0.59.0 | ssh channel DoS (GO-2026-6354/6355), openpgp (GO-2026-5932) |
+| `golang.org/x/sys`, `x/text` | v0.47→v0.50, v0.41→v0.44 | kept in step with x/net/x/crypto |
+| `tokio` (agent) | 1.52.3 → 1.54.1 | RUSTSEC-2026-0386 (`AsyncFd` I/O-safety unsoundness) |
+| `rustix` (agent, guest) | 1.1.4 → 1.1.6 | RUSTSEC-2026-0486 (xattr unsoundness) |
+
+What reaches the shipped binaries is the Go toolchain: its fixes are in the
+standard library's HTTP server and TLS code, which `feluccad` and
+`felucca-gw` run. Felucca imports only `acme/autocert` from
+`golang.org/x/crypto`, not the ssh or openpgp packages its advisories are in.
+`tokio` is in the agent only, and Felucca's own code does not use `AsyncFd`.
+`rustix` comes in only through `tempfile`, a dev-dependency of the agent and
+the guest, so it is in the test builds and not in the shipped binaries.
+
+TS SDK: `npm audit` clean; the dev-only majors (TypeScript 7, @types/node 26)
+are pending, deliberately not taken here.
+
+Verified on the rebased tree in `infra-saas-lab`: `go vet` and
+`go test -race ./...` (11 packages ok), static amd64 and arm64 builds of
+`feluccad` and `felucca-gw`; `cargo test --locked` (agent 434 passed, guest
+36 + 5 passed) and static musl release builds of both without warnings;
+`npm test` (10 passed) and `npm run build` in `sdk/ts`.
+
+On the lab, with this build on all three VMs (every agent first, then the
+gateway, then `feluccad`):
+
+- `scripts/conformance-lab.sh`: 423 passed, 0 failed, 2 skipped.
+- `scripts/verify-v2.sh`: 21 passed, 0 failed.
+- `scripts/verify-snapshot.sh kata-lab-1`, every case but S10 (the power
+  cut), 0 failed: S1–S7 141 checks, S8 27, S9 23, S11 52 (upgrading from the
+  wave 0 agent), S12 51, S13 10.
+- `scripts/verify-isolation.sh kata-lab-1`, every case but C9, 0 failed:
+  C1 6, C2 140, C3 27 + 16, C4–C8 75, C10 14 + 8, END 4.
+- C9 (60 × create, expose, unexpose, delete) cannot run to its end on
+  kata-lab-1 now: the VM crashes inside macOS's hypervisor during the churn,
+  with this agent and with the wave 1 agent alike (FLU-96). On kata-lab-0 the
+  churn itself passed in all 11 runs. Its final count check races the warm
+  pool's refill and failed in 2 of them, both with this agent; in the timed
+  runs the refill cadence was the same with both agents (FLU-97).
+
 ## Backlog (v3+, in order)
 
 branch (uffd CoW fork of running VMs) → cross-tenant nftables isolation →
