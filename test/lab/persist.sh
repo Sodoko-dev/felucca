@@ -584,7 +584,7 @@ fi
 say "== end =="
 finish; trap - EXIT
 sleep 2
-eq "end: sandboxes on the workers are what they were (pool VMs aside)" "$(worker_ids | tr '\n' ' ')" "$(printf '%s' "$WORKERS0" | sed '/^$/d' | tr '\n' ' ')"
+eq "end: sandboxes on the workers are what they were (pool VMs aside)" "$(echo $(worker_ids))" "$(echo $WORKERS0)"
 eq "end: no ps- sandbox in the control plane" "$(curl -s -m 10 -H "$H" "$CP/api/v1/sandboxes" | jq -r '[(.sandboxes // .)[] | select(.name|startswith("ps-")) | .id] | join(" ")')" ""
 say "  /healthz at the end: $(healthz)"
 summary
