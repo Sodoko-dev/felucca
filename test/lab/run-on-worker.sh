@@ -57,7 +57,10 @@ ENVS="FELUCCA_AUTH_FILE=$AUTH"
 [ -n "${PREV_AGENT_BIN:-}" ] && ENVS="$ENVS PREV_AGENT_BIN=$(printf '%q' "$PREV_AGENT_BIN")"
 
 echo "== $GATE gate on $WORKER (log in the VM: $OUT) =="
-limactl shell "$WORKER" -- bash -c ": > $OUT; ( $ENVS setsid nohup bash $REMOTE/$GATE.sh$ARGS >> $OUT 2>&1 < /dev/null; rc=\$?; rm -f $AUTH; echo \"GATE-EXIT \$rc\" >> $OUT ) >/dev/null 2>&1 &" || exit 2
+# trap '' HUP: started from a terminal on the Mac, limactl gives the remote
+# command a terminal too; without the trap, the hang-up when the remote command
+# ends kills the gate before it has detached (FLU-95).
+limactl shell "$WORKER" -- bash -c "trap '' HUP; : > $OUT; ( $ENVS setsid nohup bash $REMOTE/$GATE.sh$ARGS >> $OUT 2>&1 < /dev/null; rc=\$?; rm -f $AUTH; echo \"GATE-EXIT \$rc\" >> $OUT ) >/dev/null 2>&1 &" || exit 2
 
 seen=0
 while :; do

@@ -60,7 +60,8 @@ ENVS="FELUCCA_AUTH_FILE=$AUTH"
 [ -n "${PERSIST_FULL:-}" ] && ENVS="$ENVS PERSIST_FULL=$(printf '%q' "$PERSIST_FULL")"
 echo "== persist gate on $VM (log in the VM: $OUT) =="
 LAUNCHED=yes
-vsh bash -c ": > $OUT; ( $ENVS setsid nohup bash $REMOTE/persist.sh $(printf '%q' "$CASES") >> $OUT 2>&1 < /dev/null; rc=\$?; rm -f $AUTH; echo \"GATE-EXIT \$rc\" >> $OUT ) >/dev/null 2>&1 &" || exit 2
+# trap '' HUP: see test/lab/run-on-worker.sh (FLU-95)
+vsh bash -c "trap '' HUP; : > $OUT; ( $ENVS setsid nohup bash $REMOTE/persist.sh $(printf '%q' "$CASES") >> $OUT 2>&1 < /dev/null; rc=\$?; rm -f $AUTH; echo \"GATE-EXIT \$rc\" >> $OUT ) >/dev/null 2>&1 &" || exit 2
 seen=0
 while :; do
   total="$(vsh bash -c "wc -l < $OUT" 2>/dev/null | tr -d ' \r\n')"; total="${total:-0}"

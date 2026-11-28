@@ -68,7 +68,8 @@ part() {
   local out=/var/tmp/felucca-lab-ingress.out seen=0 total rc
   : > "$LOCAL_OUT"
   echo "== ingress.sh '$1' on $VM (log in the VM: $out) =="
-  vsh bash -c ": > $out; ( $ENVS setsid nohup bash $REMOTE/ingress.sh $(printf '%q' "$1") >> $out 2>&1 < /dev/null; echo \"GATE-EXIT \$?\" >> $out ) >/dev/null 2>&1 &" || exit 2
+  # trap '' HUP: see test/lab/run-on-worker.sh (FLU-95)
+  vsh bash -c "trap '' HUP; : > $out; ( $ENVS setsid nohup bash $REMOTE/ingress.sh $(printf '%q' "$1") >> $out 2>&1 < /dev/null; echo \"GATE-EXIT \$?\" >> $out ) >/dev/null 2>&1 &" || exit 2
   while :; do
     total="$(vsh bash -c "wc -l < $out" 2>/dev/null | tr -d ' \r\n')"; total="${total:-0}"
     if [ "$total" -gt "$seen" ] 2>/dev/null; then
@@ -91,7 +92,8 @@ G=""; for c in I7 I10 I1 I2 I12 I11 I4 I3 I5 I8 I9 I6; do has $c && G="$G $c"; d
 if has I13; then
   part I13a
   echo "== $(date '+%T') $STOP_VM: SIGSTOP felucca-agent (a CONT is armed there for +150 s) =="
-  ssh_stop bash -c "setsid nohup bash -c 'sleep 150; sudo systemctl kill -s CONT felucca-agent' >/dev/null 2>&1 < /dev/null &"
+  # trap '' HUP: see test/lab/run-on-worker.sh (FLU-95)
+  ssh_stop bash -c "trap '' HUP; setsid nohup bash -c 'sleep 150; sudo systemctl kill -s CONT felucca-agent' >/dev/null 2>&1 < /dev/null &"
   ssh_stop sudo systemctl kill -s STOP felucca-agent && STOPPED=yes || echo "  (could not stop the agent on $STOP_VM)"
   part I13b
   cont_other && STOPPED=no; echo "== $(date '+%T') $STOP_VM: SIGCONT felucca-agent =="

@@ -63,7 +63,8 @@ part() {
   local out=/var/tmp/felucca-lab-isolation.out seen=0 total rc
   : > "$LOCAL_OUT"
   echo "== isolation.sh '$1' on $WORKER (log in the VM: $out) =="
-  vsh bash -c ": > $out; ( FELUCCA_AUTH_FILE=$AUTH setsid nohup bash $REMOTE/isolation.sh $(printf '%q' "$1") >> $out 2>&1 < /dev/null; echo \"GATE-EXIT \$?\" >> $out ) >/dev/null 2>&1 &" || exit 2
+  # trap '' HUP: see test/lab/run-on-worker.sh (FLU-95)
+  vsh bash -c "trap '' HUP; : > $out; ( FELUCCA_AUTH_FILE=$AUTH setsid nohup bash $REMOTE/isolation.sh $(printf '%q' "$1") >> $out 2>&1 < /dev/null; echo \"GATE-EXIT \$?\" >> $out ) >/dev/null 2>&1 &" || exit 2
   while :; do
     total="$(vsh bash -c "wc -l < $out" 2>/dev/null | tr -d ' \r\n')"; total="${total:-0}"
     if [ "$total" -gt "$seen" ] 2>/dev/null; then

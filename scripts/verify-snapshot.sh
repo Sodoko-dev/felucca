@@ -50,7 +50,8 @@ part() {
   ship || { echo "ERROR: cannot reach lab VM $WORKER" >&2; exit 2; }
   : > "$LOCAL_OUT"
   echo "== $name on $WORKER (log in the VM: $out) =="
-  vsh bash -c ": > $out; ( $ENVS setsid nohup bash $REMOTE/$name.sh$args >> $out 2>&1 < /dev/null; echo \"GATE-EXIT \$?\" >> $out ) >/dev/null 2>&1 &" || exit 2
+  # trap '' HUP: see test/lab/run-on-worker.sh (FLU-95)
+  vsh bash -c "trap '' HUP; : > $out; ( $ENVS setsid nohup bash $REMOTE/$name.sh$args >> $out 2>&1 < /dev/null; echo \"GATE-EXIT \$?\" >> $out ) >/dev/null 2>&1 &" || exit 2
   while :; do
     total="$(vsh bash -c "wc -l < $out" 2>/dev/null | tr -d ' \r\n')"; total="${total:-0}"
     if [ "$total" -gt "$seen" ] 2>/dev/null; then
