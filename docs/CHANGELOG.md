@@ -1346,7 +1346,10 @@ the final build:
   20 rounds right; with `--max-stale 40` a gateway cut off from the control
   plane gave its last 200 at 38.4 s and its first 503 at 39.5 s. The one
   failed check is the gate's own clean-up of a sandbox on the lab's second
-  worker VM, which hung during the run.
+  worker VM, which hung during the run. Cases I13 and I9 ran after that VM was
+  restarted: 8 passed and 6 passed, 0 failed. In I13, with one worker's agent
+  frozen, an expose on the other worker answered 201 in 0.03 s and the frozen
+  worker read `down` after 20 s.
 - `scripts/verify-isolation.sh` (drives `test/lab/isolation.sh`; FLU-8). An
   agent without the watch: every case from C2 to C8 fails, nothing is put
   back. Final build: 305 passed, 0 failed. A deleted table or flushed chain was
@@ -1358,20 +1361,22 @@ the final build:
   another's got through: 6 of 10 with table `ip` deleted, and 5 of 13 with the
   whole ruleset flushed, all within 3.5 s of the break.
 
-The older gates on the final build, on one worker:
+The older gates on the final build:
 
 - `scripts/verify-break.sh`: 66 passed, 1 failed. The failed check: one of 15
   guests booted at once on 8 CPUs was not ready for exec within the gate's
   limit; it answered later in the same case.
-- `scripts/verify-restart.sh`: 229 passed, 0 failed, 5 skipped (two warm-pool
-  checks, and three that the open FLU-68 decides on a worker without a pool).
+- `scripts/verify-restart.sh`: on the worker with a warm pool, 243 passed, 0
+  failed, 0 skipped. On the worker without one, 229 passed, 0 failed, 5
+  skipped (two warm-pool checks, and three that the open FLU-68 decides on a
+  worker without a pool).
 - `scripts/verify-reboot.sh`: passed. `scripts/verify-oom.sh`: 21 passed, 0
   failed.
-- `scripts/verify-firewall.sh` with `FELUCCA_LAB_OTHER=none`: 130 passed, 0
-  failed, 1 skipped.
+- `scripts/verify-firewall.sh`: 130 passed, 0 failed, 1 skipped (the installer
+  cases). From a VM that is not on the allow-list: 15 attempts on the agent's
+  port, 0 got through.
 - `scripts/conformance-lab.sh`: 423 passed, 0 failed, 2 skipped.
-  `scripts/verify-v2.sh`: 20 passed, 1 failed (it expects two ready workers
-  and found one).
+  `scripts/verify-v2.sh`: 21 passed, 0 failed.
 
 Changed expectations in the older gates:
 
@@ -1391,6 +1396,11 @@ Changed expectations in the older gates:
   `scripts/verify-ingress.sh`, `scripts/verify-firewall.sh`);
   `scripts/verify-snapshot.sh`, `scripts/conformance-lab.sh` and
   `scripts/verify-v2.sh` still pass it on a command line (FLU-84).
+- The gate wrappers can be started from a terminal. Started that way, a gate
+  used to be killed at launch and its wrapper waited for ever (FLU-95): every
+  run until then had been started without a terminal.
+- The persistence gate's end check no longer fails when a sandbox that is not
+  a pool VM is on a worker.
 
 Measured besides the gates:
 
@@ -1405,23 +1415,24 @@ Measured besides the gates:
 - A connection that stalls after the guest bridge has been down and up again:
   DEPLOYMENT.md §8.2 and FLU-92.
 
-Not verified on the lab, because the lab's second worker VM hung during the
-last rounds:
+The lab's second worker VM hung during the main lab rounds. The checks that
+needed it ran after it was restarted and are in the lists above. Not verified
+on the lab:
 
-- `scripts/verify-ingress.sh` case I13 (one worker's agent stopped) and case
-  I9 (a hostname after a sleep longer than the quarantine; 16 minutes) were
-  not run.
-- `scripts/verify-restart.sh` was not rerun on the worker that has a warm
-  pool, so the warm-pool checks did not run on the final build.
-- The firewall gate's probe from a VM that is not on the allow-list was left
-  out.
+- The ingress gate was not run again in one piece, so the one failed check of
+  its full run (the clean-up) stands in that count.
+- The persistence gate's two file-system cases (a full and a read-only file
+  system under the database) run only on request and were not run.
+- The refused fork of a sleeping sandbox that was forked before this release
+  has unit tests only.
 
-Found by the last lab round and left open (filed, not fixed in this wave):
+Found by the last lab rounds and left open (filed, not fixed in this wave):
 FLU-87 (an expose cut short by a control-plane crash leaves a forwarding rule
 on the worker that no route row names), FLU-88 (the gateway has no graceful
 stop: a restart cuts off requests in flight), FLU-89 (a fork that succeeds
 logs nothing), FLU-92 (the stall above), FLU-93 (the node list does not show a
-worker's isolation flag).
+worker's isolation flag), FLU-94 (a template capture can fill the volume the
+control plane's database is on).
 
 ## Backlog (v3+, in order)
 
