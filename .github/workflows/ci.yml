@@ -40,8 +40,8 @@ jobs:
       run:
         working-directory: go
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -70,7 +70,7 @@ jobs:
       run:
         working-directory: rust/${{ matrix.crate }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-musl
@@ -94,8 +94,8 @@ jobs:
       run:
         working-directory: sdk/ts
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 20
       # No lockfile is committed (package-lock.json is gitignored), so this
@@ -112,7 +112,7 @@ jobs:
     name: systemd units (systemd-analyze verify)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: verify deploy/systemd/*.service against a staged root
         run: bash scripts/verify-units.sh
       # The installer pastes FELUCCA_CONTROL_PLANE_IP into a ruleset root
