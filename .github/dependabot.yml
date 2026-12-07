@@ -52,8 +52,10 @@ updates:
   # which 0.7 -> 0.8 is a breaking (major) change. A breaking upgrade
   # (axum 0.7 -> 0.8, say) therefore comes as its own pull request, which may
   # need code changes before CI passes. Cargo.toml changes only when the new
-  # version needs it (increase-if-necessary), which lets a security fix move
-  # to a new series too.
+  # version needs it, which lets a security fix move to a new series too; that
+  # is Dependabot's own default for Cargo, so no versioning-strategy is set.
+  # (GitHub accepts only auto or lockfile-only there, and rejected the whole
+  # file over increase-if-necessary: FLU-103.)
   #
   # Two quirks of Dependabot's grouping (dependabot-core as of 2026-12-03):
   # - It judges a crate by its newest release, so a transitive crate whose
@@ -70,7 +72,6 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
-    versioning-strategy: increase-if-necessary
     allow:
       - dependency-type: all
     groups:
@@ -87,7 +88,6 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
-    versioning-strategy: increase-if-necessary
     allow:
       - dependency-type: all
     groups:
