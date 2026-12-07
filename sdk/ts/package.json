@@ -24,6 +24,6 @@
   "license": "UNLICENSED",
   "devDependencies": {
     "@types/node": "^18",
-    "typescript": "^5"
+    "typescript": "^7"
   }
 }
