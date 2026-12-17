@@ -1484,19 +1484,41 @@ gateway, then `feluccad`):
 
 ## Go 1.26.12 security update (2026-12-17)
 
-`govulncheck` on main (go1.26.11) found four standard-library advisories
-that Felucca's code reaches. Dependabot does not move the `go` line, so
-it raised none of them.
+`govulncheck` on main (go1.26.11) reported four standard-library advisories
+in code Felucca links. Dependabot does not move the `go` line, so it raised
+none of them. `govulncheck` reports symbol reachability; how far each one
+is exploitable in Felucca today differs:
 
-| Component | Change | Fixes |
+| Advisory | What | Exposure in Felucca |
 |---|---|---|
-| Go toolchain (`go.mod`) | 1.26.11 → **1.26.12** | GO-2026-7052 (`httputil.ReverseProxy` CPU with many trailers: the gateway), GO-2026-7051 (IDNA CPU: feluccad's `autocert.HostWhitelist`, and the gateway), GO-2026-7049 (HTTP/2 connection through an HTTPS proxy pooled under the target's authority: the agent client), GO-2026-7037 (media-type parsing allocations: the gateway) |
-| `golang.org/x/net` | v0.63.0 → v0.64.0 | the x/net side of GO-2026-7052 and GO-2026-7051 |
-| `golang.org/x/crypto` | v0.59.0 → v0.60.0 | required by x/net v0.64.0 |
+| GO-2026-7037 | excessive allocations parsing media types | **Real.** The gateway's `httputil.ReverseProxy` parses the response headers of tenant sandboxes (`gateway.go:782`). |
+| GO-2026-7051 | excessive CPU in IDNA processing (also x/net) | **Real, before auth.** On the TLS listener a client's SNI name goes through `autocert.Manager.GetCertificate` into x/net's IDNA code; the x/net bump fixes it. Only when `tls_domain` is set. (`autocert.HostWhitelist` at `main.go:206` reads operator config, not client input.) |
+| GO-2026-7052 | `ReverseProxy` CPU with many trailers (also x/net) | **Not triggerable today.** The fix is in the HTTP/2 server; `felucca-gw` serves HTTP/1 only. Revisit when the gateway terminates TLS/HTTP/2. |
+| GO-2026-7049 | HTTP/2 connection through an HTTPS proxy pooled under the target's authority | **Not exploitable today.** The agent client (`agentclient.go:180`) uses no proxy, plain `http://` and no keep-alives. |
 
-After the update `govulncheck ./...` reports no vulnerabilities. Checked in
-`infra-saas-lab`: `go mod verify`, `go vet`, `go test -race ./...` (11
-packages ok), static arm64 and amd64 builds of `feluccad` and
+| Component | Change |
+|---|---|
+| Go toolchain (`go.mod`) | 1.26.11 → **1.26.12** |
+| `golang.org/x/net` | v0.63.0 → v0.64.0 |
+| `golang.org/x/crypto` | v0.59.0 → v0.60.0 (required by x/net v0.64.0) |
+
+**TLS default change.** Go 1.26.12 prefers P-384 over X25519 for the TLS key
+exchange (golang/go#83646); `GODEBUG=tlsdemote256ecc=0` restores the old
+order. Checked with feluccad's TLS server setup (an `http.Server` with the
+`tls.Config` that `autocert.Manager.TLSConfig()` returns) built with
+go1.26.11 and go1.26.12. Both builds complete handshakes with the same
+group for OpenSSL 3.0 clients offering only X25519, only P-256 or their
+default, for curl, and for Go clients of both versions. As a client,
+go1.26.12 negotiates P-384 with Let's Encrypt's production ACME endpoint
+where go1.26.11 negotiated X25519, at the same latency (directory 200);
+the staging endpoint negotiates X25519MLKEM768 with both (directory 200,
+new-nonce 204). A real certificate issuance was not tested: the lab has
+no public domain.
+
+The update only takes effect once `feluccad` and `felucca-gw` are rebuilt
+and redeployed. After it `govulncheck ./...` reports no vulnerabilities.
+Checked in `infra-saas-lab`: `go mod verify`, `go vet`, `go test -race
+./...` (11 packages ok), static arm64 and amd64 builds of `feluccad` and
 `felucca-gw`.
 
 ## Backlog (v3+, in order)
