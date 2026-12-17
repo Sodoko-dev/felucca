@@ -102,7 +102,7 @@ fn check_auth(state: &AppState, headers: &HeaderMap) -> bool {
 }
 
 /// Reject an id that is not a plain path component, before it reaches the
-/// manager. axum percent-decodes `:id` captures, so `..%2F..%2Fetc%2Ffelucca`
+/// manager. axum percent-decodes `{id}` captures, so `..%2F..%2Fetc%2Ffelucca`
 /// arrives here already decoded — every VM path on this node is derived from
 /// this string, so the check belongs at the edge as well as at the path build.
 fn reject_bad_id(id: &str) -> Option<Response> {
@@ -127,19 +127,19 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/v1/vms", get(list_vms).post(create_vm))
-        .route("/v1/vms/:id/rootfs", get(vm_rootfs))
+        .route("/v1/vms/{id}/rootfs", get(vm_rootfs))
         .route("/v1/pools", put(put_pools))
         .route("/v1/images/prefetch", post(prefetch_image))
-        .route("/v1/vms/:id/sleep", post(sleep_vm))
-        .route("/v1/vms/:id/wake", post(wake_vm))
-        .route("/v1/vms/:id/fork", post(fork_vm))
-        .route("/v1/vms/:id/exec", post(exec_vm))
-        .route("/v1/vms/:id/expose", post(expose_vm).delete(unexpose_vm))
-        .route("/v1/vms/:id/pause", post(vm_pause))
-        .route("/v1/vms/:id/resume", post(vm_resume))
-        .route("/v1/vms/:id/stop", post(vm_stop))
-        .route("/v1/vms/:id/start", post(vm_start))
-        .route("/v1/vms/:id", delete(delete_vm))
+        .route("/v1/vms/{id}/sleep", post(sleep_vm))
+        .route("/v1/vms/{id}/wake", post(wake_vm))
+        .route("/v1/vms/{id}/fork", post(fork_vm))
+        .route("/v1/vms/{id}/exec", post(exec_vm))
+        .route("/v1/vms/{id}/expose", post(expose_vm).delete(unexpose_vm))
+        .route("/v1/vms/{id}/pause", post(vm_pause))
+        .route("/v1/vms/{id}/resume", post(vm_resume))
+        .route("/v1/vms/{id}/stop", post(vm_stop))
+        .route("/v1/vms/{id}/start", post(vm_start))
+        .route("/v1/vms/{id}", delete(delete_vm))
         .with_state(state)
 }
 
@@ -1120,6 +1120,51 @@ mod tests {
         let mut h = HeaderMap::new();
         h.insert("authorization", v.parse().unwrap());
         h
+    }
+
+    // ---- the router itself ----
+
+    /// Builds the real router and sends requests through it. axum checks route
+    /// syntax only when the router is built, at start-up: the 0.7 `/:id` form
+    /// panics under axum 0.8, and before this test nothing in `cargo test`
+    /// built the router (FLU-104). Every `{id}` route must match: an
+    /// unauthenticated request gets 401 from the handler, never the router's 404.
+    #[tokio::test]
+    async fn router_builds_and_matches_every_route() {
+        use axum::body::Body;
+        use axum::http::{Method, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = build_router(auth_state(dir.path(), "shared", ""));
+        let send = |method: Method, uri: &str| {
+            let app = app.clone();
+            let req = Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+            async move { app.oneshot(req).await.unwrap().status() }
+        };
+
+        assert_eq!(send(Method::GET, "/healthz").await, StatusCode::OK);
+        for (method, uri) in [
+            (Method::GET, "/v1/vms"),
+            (Method::POST, "/v1/vms"),
+            (Method::GET, "/v1/vms/vm-1/rootfs"),
+            (Method::PUT, "/v1/pools"),
+            (Method::POST, "/v1/images/prefetch"),
+            (Method::POST, "/v1/vms/vm-1/sleep"),
+            (Method::POST, "/v1/vms/vm-1/wake"),
+            (Method::POST, "/v1/vms/vm-1/fork"),
+            (Method::POST, "/v1/vms/vm-1/exec"),
+            (Method::POST, "/v1/vms/vm-1/expose"),
+            (Method::DELETE, "/v1/vms/vm-1/expose"),
+            (Method::POST, "/v1/vms/vm-1/pause"),
+            (Method::POST, "/v1/vms/vm-1/resume"),
+            (Method::POST, "/v1/vms/vm-1/stop"),
+            (Method::POST, "/v1/vms/vm-1/start"),
+            (Method::DELETE, "/v1/vms/vm-1"),
+        ] {
+            assert_eq!(send(method.clone(), uri).await, StatusCode::UNAUTHORIZED, "{method} {uri}");
+        }
+        assert_eq!(send(Method::GET, "/v1/nothing-here").await, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
