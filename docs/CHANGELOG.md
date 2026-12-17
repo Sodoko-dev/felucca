@@ -1482,6 +1482,23 @@ gateway, then `feluccad`):
   pool's refill and failed in 2 of them, both with this agent; in the timed
   runs the refill cadence was the same with both agents (FLU-97).
 
+## Go 1.26.12 security update (2026-12-17)
+
+`govulncheck` on main (go1.26.11) found four standard-library advisories
+that Felucca's code reaches. Dependabot does not move the `go` line, so
+it raised none of them.
+
+| Component | Change | Fixes |
+|---|---|---|
+| Go toolchain (`go.mod`) | 1.26.11 → **1.26.12** | GO-2026-7052 (`httputil.ReverseProxy` CPU with many trailers: the gateway), GO-2026-7051 (IDNA CPU: feluccad's `autocert.HostWhitelist`, and the gateway), GO-2026-7049 (HTTP/2 connection through an HTTPS proxy pooled under the target's authority: the agent client), GO-2026-7037 (media-type parsing allocations: the gateway) |
+| `golang.org/x/net` | v0.63.0 → v0.64.0 | the x/net side of GO-2026-7052 and GO-2026-7051 |
+| `golang.org/x/crypto` | v0.59.0 → v0.60.0 | required by x/net v0.64.0 |
+
+After the update `govulncheck ./...` reports no vulnerabilities. Checked in
+`infra-saas-lab`: `go mod verify`, `go vet`, `go test -race ./...` (11
+packages ok), static arm64 and amd64 builds of `feluccad` and
+`felucca-gw`.
+
 ## Backlog (v3+, in order)
 
 branch (uffd CoW fork of running VMs) → cross-tenant nftables isolation →
