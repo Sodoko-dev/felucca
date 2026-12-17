@@ -1165,6 +1165,46 @@ mod tests {
             assert_eq!(send(method.clone(), uri).await, StatusCode::UNAUTHORIZED, "{method} {uri}");
         }
         assert_eq!(send(Method::GET, "/v1/nothing-here").await, StatusCode::NOT_FOUND);
+
+        // Authenticated, with hostile ids: every `{id}` route must refuse them
+        // with 400 before the manager sees them (reject_bad_id, or the Path
+        // extractor for invalid UTF-8). `%2F` stays inside the segment and is
+        // decoded into the id, so it must be refused, not routed elsewhere.
+        let send_authed = |method: Method, uri: String| {
+            let app = app.clone();
+            let req = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header("authorization", "Bearer shared")
+                .body(Body::empty())
+                .unwrap();
+            async move { app.oneshot(req).await.unwrap().status() }
+        };
+        let long_id = "a".repeat(65);
+        let bad_ids = ["..%2F..%2Fetc%2Ffelucca", "%2e%2e", "..", ".hidden", "-x", "a%2Fb", "a%20b", "%FF", long_id.as_str()];
+        for (method, tail) in [
+            (Method::GET, "/rootfs"),
+            (Method::POST, "/sleep"),
+            (Method::POST, "/wake"),
+            (Method::POST, "/fork"),
+            (Method::POST, "/exec"),
+            (Method::POST, "/expose"),
+            (Method::DELETE, "/expose"),
+            (Method::POST, "/pause"),
+            (Method::POST, "/resume"),
+            (Method::POST, "/stop"),
+            (Method::POST, "/start"),
+            (Method::DELETE, ""),
+        ] {
+            for id in bad_ids {
+                let uri = format!("/v1/vms/{id}{tail}");
+                assert_eq!(send_authed(method.clone(), uri.clone()).await, StatusCode::BAD_REQUEST, "{method} {uri}");
+            }
+        }
+        // An empty id segment reaches the handler as "" and is refused too;
+        // a trailing slash is a different path and matches nothing.
+        assert_eq!(send_authed(Method::POST, "/v1/vms//sleep".into()).await, StatusCode::BAD_REQUEST);
+        assert_eq!(send_authed(Method::POST, "/v1/vms/vm-1/sleep/".into()).await, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
