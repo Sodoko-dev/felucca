@@ -1122,6 +1122,51 @@ mod tests {
         h
     }
 
+    // ---- the router itself ----
+
+    /// Builds the real router and sends requests through it. axum checks route
+    /// syntax only when the router is built, at start-up: the 0.7 `/:id` form
+    /// panics under axum 0.8, and before this test nothing in `cargo test`
+    /// built the router (FLU-104). Every `{id}` route must match: an
+    /// unauthenticated request gets 401 from the handler, never the router's 404.
+    #[tokio::test]
+    async fn router_builds_and_matches_every_route() {
+        use axum::body::Body;
+        use axum::http::{Method, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = build_router(auth_state(dir.path(), "shared", ""));
+        let send = |method: Method, uri: &str| {
+            let app = app.clone();
+            let req = Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+            async move { app.oneshot(req).await.unwrap().status() }
+        };
+
+        assert_eq!(send(Method::GET, "/healthz").await, StatusCode::OK);
+        for (method, uri) in [
+            (Method::GET, "/v1/vms"),
+            (Method::POST, "/v1/vms"),
+            (Method::GET, "/v1/vms/vm-1/rootfs"),
+            (Method::PUT, "/v1/pools"),
+            (Method::POST, "/v1/images/prefetch"),
+            (Method::POST, "/v1/vms/vm-1/sleep"),
+            (Method::POST, "/v1/vms/vm-1/wake"),
+            (Method::POST, "/v1/vms/vm-1/fork"),
+            (Method::POST, "/v1/vms/vm-1/exec"),
+            (Method::POST, "/v1/vms/vm-1/expose"),
+            (Method::DELETE, "/v1/vms/vm-1/expose"),
+            (Method::POST, "/v1/vms/vm-1/pause"),
+            (Method::POST, "/v1/vms/vm-1/resume"),
+            (Method::POST, "/v1/vms/vm-1/stop"),
+            (Method::POST, "/v1/vms/vm-1/start"),
+            (Method::DELETE, "/v1/vms/vm-1"),
+        ] {
+            assert_eq!(send(method.clone(), uri).await, StatusCode::UNAUTHORIZED, "{method} {uri}");
+        }
+        assert_eq!(send(Method::GET, "/v1/nothing-here").await, StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn test_check_auth_accepts_either_of_this_nodes_credentials() {
         // Was: only the configured shared token was accepted, so once feluccad
